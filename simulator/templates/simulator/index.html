@@ -1,0 +1,227 @@
+{% extends "simulator/base.html" %}
+
+{% block content %}
+<div class="absolute inset-0 -z-10 bg-gradient-to-br from-slate-950 via-slate-900 to-black"></div>
+<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.18),_transparent_55%)] pointer-events-none"></div>
+<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_bottom,_rgba(14,165,233,0.15),_transparent_60%)] pointer-events-none"></div>
+
+<div class="absolute top-4 left-4 z-50 bg-gray-900/80 backdrop-blur-xl p-6 rounded-2xl border border-white/10 w-96 shadow-2xl ring-1 ring-blue-500/20">
+    <div class="flex items-center justify-between mb-4">
+        <h1 class="text-2xl font-black tracking-widest text-white">VIRAL SIMULATOR</h1>
+        <span id="status-chip" class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Idle</span>
+    </div>
+
+    <div class="space-y-5 text-sm">
+        <div>
+            <label class="text-xs text-gray-400 uppercase font-bold tracking-widest">Population Size</label>
+            <input id="pop" type="range" min="50" max="500" value="200" class="w-full h-2 bg-gray-700 rounded-lg mt-1 appearance-none cursor-pointer">
+            <div class="text-right text-lg font-semibold text-white"><span id="pop-val">200</span> agents</div>
+        </div>
+        <div>
+            <label class="text-xs text-gray-400 uppercase font-bold tracking-widest">Infection Chance</label>
+            <input id="prob" type="range" min="0.01" max="1.0" step="0.01" value="0.3" class="w-full h-2 bg-gray-700 rounded-lg mt-1 appearance-none cursor-pointer">
+            <div class="text-right text-lg font-semibold text-white"><span id="prob-val">0.30</span> probability</div>
+        </div>
+        <button id="run-btn" onclick="startSimulation()" class="w-full py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl font-black tracking-wide shadow-lg shadow-blue-500/40 transition transform active:scale-95 flex items-center justify-center gap-2">
+            <span> Run Simulation</span>
+        </button>
+    </div>
+</div>
+
+<div class="absolute top-4 right-4 z-50 bg-black/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 w-96 shadow-2xl ring-1 ring-cyan-500/10">
+    <div class="flex items-center justify-between mb-4">
+        <p class="text-gray-400 text-xs uppercase tracking-[0.3em]">Live Metrics</p>
+        <span id="step-indicator" class="text-sm font-semibold text-white">Step 0 / 0</span>
+    </div>
+    <div class="grid grid-cols-3 gap-3 text-center">
+        <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-emerald-200">Healthy</p>
+            <p id="healthy-count" class="text-2xl font-black text-emerald-400">0</p>
+        </div>
+        <div class="p-3 rounded-xl bg-red-500/10 border border-red-400/30">
+            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-red-200">Infected</p>
+            <p id="infected-count" class="text-2xl font-black text-red-400">0</p>
+        </div>
+        <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-400/30">
+            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-blue-200">Recovered</p>
+            <p id="recovered-count" class="text-2xl font-black text-blue-400">0</p>
+        </div>
+    </div>
+    <div class="mt-5">
+        <p class="text-xs uppercase tracking-[0.3em] text-gray-400 mb-2">Timeline</p>
+        <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+            <div id="timeline-fill" class="h-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-red-500 rounded-full transition-all duration-200 ease-out" style="width:0%;"></div>
+        </div>
+    </div>
+</div>
+
+<div id="3d-graph" class="w-screen h-screen"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const popInput = document.getElementById('pop');
+    const probInput = document.getElementById('prob');
+    const popVal = document.getElementById('pop-val');
+    const probVal = document.getElementById('prob-val');
+    const runBtn = document.getElementById('run-btn');
+    const statusChip = document.getElementById('status-chip');
+    const stepIndicator = document.getElementById('step-indicator');
+    const healthyCount = document.getElementById('healthy-count');
+    const infectedCount = document.getElementById('infected-count');
+    const recoveredCount = document.getElementById('recovered-count');
+    const timelineFill = document.getElementById('timeline-fill');
+
+    popInput.oninput = () => (popVal.innerText = popInput.value);
+    probInput.oninput = () => (probVal.innerText = (+probInput.value).toFixed(2));
+
+    const Graph = ForceGraph3D()(document.getElementById('3d-graph'))
+        .backgroundColor('#00010a')
+        .nodeRelSize(9)
+        .nodeResolution(28)
+        .nodeColor(node =>
+            node.status === 'I' ? '#ff0f6d' :
+            node.status === 'R' ? '#3bd5ff' : '#7bff5f')
+        .nodeOpacity(1)
+        .nodeVal(node =>
+            node.status === 'I' ? 9.5 :
+            node.status === 'R' ? 7 : 5)       // was 6 / 4
+        .linkColor(() => 'rgba(150,210,255,0.35)')
+        .linkWidth(1)
+        .linkOpacity(0.35)
+        .linkDirectionalParticles(5)
+        .linkDirectionalParticleWidth(1.8)
+        .linkDirectionalParticleSpeed(0.004);
+
+    Graph.d3Force('charge').strength(-200);
+    Graph.d3Force('link').distance(70);
+
+    Graph.nodeThreeObject(node => {
+        const group = new THREE.Group();
+        const core = new THREE.Mesh(
+            new THREE.SphereGeometry(4, 24, 24),
+            new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 1 })
+        );
+        const glow = new THREE.Mesh(
+            new THREE.SphereGeometry(6.5, 24, 24),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2 })
+        );
+        group.add(core);
+        group.add(glow);
+        group.userData.core = core;
+        group.userData.glow = glow;
+        return group;
+    });
+
+    const scene = Graph.scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const keyLight = new THREE.PointLight(0xffffff, 1.2, 1000);
+    keyLight.position.set(120, 220, 260);
+    scene.add(keyLight);
+
+    let frameTimeout = null;
+
+    function updateHUD(frame, totalSteps, step) {
+        healthyCount.innerText = frame.susceptible;
+        infectedCount.innerText = frame.infected;
+        recoveredCount.innerText = frame.recovered;
+        stepIndicator.innerText = `Step ${step} / ${totalSteps - 1}`;
+        timelineFill.style.width = `${Math.min(100, (step / (totalSteps - 1)) * 100)}%`;
+
+        statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full border';
+        if (frame.recovered === 0 && frame.infected === 0) {
+            statusChip.innerText = 'Idle';
+            statusChip.classList.add('bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/40');
+        } else if (frame.recovered === 0) {
+            statusChip.innerText = 'Spread Phase';
+            statusChip.classList.add('bg-amber-500/20', 'text-amber-200', 'border-amber-500/40');
+        } else if (frame.infected > 0) {
+            statusChip.innerText = 'Peak Infection';
+            statusChip.classList.add('bg-red-500/20', 'text-red-200', 'border-red-500/40');
+        } else {
+            statusChip.innerText = 'Recovery Wave';
+            statusChip.classList.add('bg-sky-500/20', 'text-sky-200', 'border-sky-500/40');
+        }
+    }
+
+    function playFrame(data, step = 0) {
+        const totalSteps = data.history.length;
+        if (step >= totalSteps) {
+            frameTimeout = null;
+            runBtn.disabled = false;
+            runBtn.innerHTML = '🚀 Run Simulation';
+            statusChip.innerText = 'Complete';
+            statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/40';
+            return;
+        }
+
+        const frame = data.history[step];
+        const infected = new Set(frame.infected_nodes || []);
+        const recovered = new Set(frame.recovered_nodes || []);
+
+        Graph.graphData().nodes.forEach(node => {
+            const obj = node.__threeObj;
+            if (!obj) return;
+
+            const core = obj.userData.core;
+            const glow = obj.userData.glow;
+
+            if (infected.has(node.id)) {
+                core.material.color.set('#ff0f6d');
+                core.material.emissive.set('#ff0f6d');
+                glow.material.color.set('#ff5fa0');
+                glow.material.opacity = 0.35;
+                node.status = 'I';
+            } else if (recovered.has(node.id)) {
+                core.material.color.set('#3bd5ff');
+                core.material.emissive.set('#3bd5ff');
+                glow.material.color.set('#90e8ff');
+                glow.material.opacity = 0.25;
+                node.status = 'R';
+            } else {
+                core.material.color.set('#7bff5f');
+                core.material.emissive.set('#7bff5f');
+                glow.material.color.set('#caffb5');
+                glow.material.opacity = 0.2;
+                node.status = 'S';
+            }
+        });
+
+        Graph.nodeVal(node => node.status === 'I' ? 9.5 : node.status === 'R' ? 7 : 5);
+        updateHUD(frame, totalSteps, step);
+
+        frameTimeout = setTimeout(() => playFrame(data, step + 1), 900);
+    }
+
+    function startSimulation() {
+        if (frameTimeout) {
+            clearTimeout(frameTimeout);
+            frameTimeout = null;
+        }
+
+        const pop = popInput.value;
+        const prob = probInput.value;
+
+        runBtn.disabled = true;
+        runBtn.innerHTML = '⏳ Simulating...';
+        statusChip.innerText = 'Spawning Network';
+        timelineFill.style.width = '0%';
+
+        fetch(`/api/run?population=${pop}&infection_prob=${prob}`)
+            .then(res => res.json())
+            .then(data => {
+                Graph.graphData(data.graph);
+                setTimeout(() => playFrame(data), 1000);
+            })
+            .catch(err => {
+                console.error(err);
+                runBtn.disabled = false;
+                runBtn.innerHTML = '🚀 Run Simulation';
+                statusChip.innerText = 'Error';
+                statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-red-600/30 text-red-100 border border-red-500/40';
+            });
+    }
+
+    window.startSimulation = startSimulation;
+});
+</script>
+{% endblock %}
