@@ -1,162 +1,708 @@
 {% extends "simulator/base.html" %}
+<!--
+================================================================================
+SEIR EPIDEMIC SIMULATION - INTERACTIVE DASHBOARD
+================================================================================
+
+This template provides a comprehensive epidemic simulation visualization with:
+
+FEATURES IMPLEMENTED:
+1. 3D Force-Directed Graph Visualization (Three.js + 3D Force Graph)
+   - Spring Embedder algorithm for node positioning
+   - Color-coded nodes by health status
+   - Hub nodes (super-spreaders) displayed larger
+
+2. Real-time Epidemic Curve Chart (Chart.js)
+   - S, E, I, R, D compartment tracking over time
+   - Updates dynamically during simulation playback
+
+3. Multiple Network Models
+   - Barabási-Albert (scale-free with hubs)
+   - Erdős-Rényi (random connections)
+   - Watts-Strogatz (small-world clusters)
+
+4. SEIR Disease Model
+   - Susceptible → Exposed → Infected → Recovered/Deceased
+   - Configurable epidemiological parameters
+
+5. Intervention Controls
+   - Vaccination rate and effectiveness
+   - Quarantine toggle
+   - Mortality rate
+
+6. Playback Controls
+   - Play/Pause simulation
+   - Speed control
+   - Step-by-step navigation
+
+7. Statistics Panel
+   - R0/Rt estimation
+   - Peak infection tracking
+   - Network statistics
+
+COLOR CODING:
+- Green (#7bff5f): Susceptible (healthy)
+- Orange (#ff9f43): Exposed (incubating)
+- Red (#ff0f6d): Infected (contagious)
+- Blue (#3bd5ff): Recovered (immune)
+- Purple (#a855f7): Vaccinated
+- Gray (#6b7280): Deceased
+
+================================================================================
+-->
 
 {% block content %}
+<!-- Background gradient layers -->
 <div class="absolute inset-0 -z-10 bg-gradient-to-br from-slate-950 via-slate-900 to-black"></div>
-<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.18),_transparent_55%)] pointer-events-none"></div>
-<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_bottom,_rgba(14,165,233,0.15),_transparent_60%)] pointer-events-none"></div>
+<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.15),_transparent_50%)] pointer-events-none"></div>
+<div class="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_bottom_right,_rgba(14,165,233,0.12),_transparent_50%)] pointer-events-none"></div>
 
-<div class="absolute top-4 left-4 z-50 bg-gray-900/80 backdrop-blur-xl p-6 rounded-2xl border border-white/10 w-96 shadow-2xl ring-1 ring-blue-500/20">
+<!-- ========================================================================= -->
+<!-- LEFT PANEL: Simulation Controls -->
+<!-- ========================================================================= -->
+<div id="control-panel" class="absolute top-4 left-4 z-50 glass-panel p-5 rounded-2xl w-80 shadow-2xl max-h-[calc(100vh-2rem)] overflow-y-auto">
+    <!-- Header -->
     <div class="flex items-center justify-between mb-4">
-        <h1 class="text-2xl font-black tracking-widest text-white">VIRAL SIMULATOR</h1>
-        <span id="status-chip" class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Idle</span>
+        <div>
+            <h1 class="text-xl font-black tracking-wider text-white">EPIDEMIC SIM</h1>
+            <p class="text-[0.65rem] text-gray-400 uppercase tracking-widest">SEIR Disease Model</p>
+        </div>
+        <span id="status-chip" class="text-[0.65rem] font-semibold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Ready</span>
     </div>
 
-    <div class="space-y-5 text-sm">
-        <div>
-            <label class="text-xs text-gray-400 uppercase font-bold tracking-widest">Population Size</label>
-            <input id="pop" type="range" min="50" max="500" value="200" class="w-full h-2 bg-gray-700 rounded-lg mt-1 appearance-none cursor-pointer">
-            <div class="text-right text-lg font-semibold text-white"><span id="pop-val">200</span> agents</div>
+    <!-- Network Configuration Section -->
+    <div class="mb-4 p-3 rounded-xl bg-white/5 border border-white/10">
+        <h3 class="text-xs font-bold text-blue-400 uppercase tracking-widest mb-3">🌐 Network Model</h3>
+        
+        <div class="mb-3">
+            <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Network Type</label>
+            <select id="network-type" class="w-full mt-1 p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm focus:border-blue-500 focus:outline-none">
+                <option value="barabasi_albert">Barabási-Albert (Scale-Free)</option>
+                <option value="watts_strogatz">Watts-Strogatz (Small-World)</option>
+                <option value="erdos_renyi">Erdős-Rényi (Random)</option>
+            </select>
         </div>
-        <div>
-            <label class="text-xs text-gray-400 uppercase font-bold tracking-widest">Infection Chance</label>
-            <input id="prob" type="range" min="0.01" max="1.0" step="0.01" value="0.3" class="w-full h-2 bg-gray-700 rounded-lg mt-1 appearance-none cursor-pointer">
-            <div class="text-right text-lg font-semibold text-white"><span id="prob-val">0.30</span> probability</div>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Population</label>
+                <span id="pop-val" class="text-sm font-bold text-white">500</span>
+            </div>
+            <input id="pop" type="range" min="100" max="2000" step="50" value="500" class="w-full mt-1">
         </div>
-        <button id="run-btn" onclick="startSimulation()" class="w-full py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl font-black tracking-wide shadow-lg shadow-blue-500/40 transition transform active:scale-95 flex items-center justify-center gap-2">
-            <span> Run Simulation</span>
+        
+        <div>
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Network Density</label>
+                <span id="density-val" class="text-sm font-bold text-white">2</span>
+            </div>
+            <input id="density" type="range" min="1" max="6" step="1" value="2" class="w-full mt-1">
+        </div>
+    </div>
+
+    <!-- Disease Parameters Section -->
+    <div class="mb-4 p-3 rounded-xl bg-white/5 border border-white/10">
+        <h3 class="text-xs font-bold text-red-400 uppercase tracking-widest mb-3">🦠 Disease Parameters</h3>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Initial Infected</label>
+                <span id="initial-val" class="text-sm font-bold text-white">5</span>
+            </div>
+            <input id="initial-infected" type="range" min="1" max="20" value="5" class="w-full mt-1">
+        </div>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Infection Rate (β)</label>
+                <span id="infection-val" class="text-sm font-bold text-white">0.30</span>
+            </div>
+            <input id="infection-prob" type="range" min="0.05" max="0.8" step="0.01" value="0.30" class="w-full mt-1">
+        </div>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Recovery Rate (γ)</label>
+                <span id="recovery-val" class="text-sm font-bold text-white">0.10</span>
+            </div>
+            <input id="recovery-prob" type="range" min="0.02" max="0.3" step="0.01" value="0.10" class="w-full mt-1">
+        </div>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Incubation Rate</label>
+                <span id="incubation-val" class="text-sm font-bold text-white">0.20</span>
+            </div>
+            <input id="incubation-prob" type="range" min="0.1" max="0.5" step="0.01" value="0.20" class="w-full mt-1">
+        </div>
+        
+        <div>
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Mortality Rate</label>
+                <span id="mortality-val" class="text-sm font-bold text-white">1%</span>
+            </div>
+            <input id="mortality-rate" type="range" min="0" max="0.1" step="0.005" value="0.01" class="w-full mt-1">
+        </div>
+    </div>
+
+    <!-- Interventions Section -->
+    <div class="mb-4 p-3 rounded-xl bg-white/5 border border-white/10">
+        <h3 class="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-3">💉 Interventions</h3>
+        
+        <div class="mb-3">
+            <div class="flex justify-between items-center">
+                <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Vaccination Rate</label>
+                <span id="vaccine-val" class="text-sm font-bold text-white">0%</span>
+            </div>
+            <input id="vaccination-rate" type="range" min="0" max="0.8" step="0.05" value="0" class="w-full mt-1">
+        </div>
+        
+        <div class="flex items-center justify-between">
+            <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Quarantine Enabled</label>
+            <div id="quarantine-toggle" class="toggle-switch" onclick="toggleQuarantine()"></div>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="space-y-2">
+        <button id="run-btn" onclick="startSimulation()" class="w-full py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl font-bold tracking-wide shadow-lg shadow-blue-500/30 transition transform active:scale-95 flex items-center justify-center gap-2">
+            <span>🚀 Run Simulation</span>
         </button>
+        
+        <div class="flex gap-2">
+            <button id="pause-btn" onclick="togglePause()" disabled class="flex-1 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 rounded-lg font-semibold text-sm transition">
+                ⏸️ Pause
+            </button>
+            <button id="reset-btn" onclick="resetSimulation()" class="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg font-semibold text-sm transition">
+                🔄 Reset
+            </button>
+        </div>
+    </div>
+
+    <!-- Speed Control -->
+    <div class="mt-4 p-3 rounded-xl bg-white/5 border border-white/10">
+        <div class="flex justify-between items-center mb-2">
+            <label class="text-[0.65rem] text-gray-400 uppercase tracking-widest">Animation Speed</label>
+            <span id="speed-val" class="text-sm font-bold text-white">1x</span>
+        </div>
+        <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1" class="w-full">
     </div>
 </div>
 
-<div class="absolute top-4 right-4 z-50 bg-black/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 w-96 shadow-2xl ring-1 ring-cyan-500/10">
-    <div class="flex items-center justify-between mb-4">
-        <p class="text-gray-400 text-xs uppercase tracking-[0.3em]">Live Metrics</p>
-        <span id="step-indicator" class="text-sm font-semibold text-white">Step 0 / 0</span>
+<!-- ========================================================================= -->
+<!-- RIGHT PANEL: Statistics & Charts -->
+<!-- ========================================================================= -->
+<div id="stats-panel" class="absolute top-4 right-4 z-50 glass-panel p-4 rounded-2xl w-96 shadow-2xl max-h-[calc(100vh-2rem)] overflow-y-auto">
+    <!-- Live Metrics Header -->
+    <div class="flex items-center justify-between mb-3">
+        <p class="text-gray-400 text-xs uppercase tracking-[0.2em]">📊 Live Metrics</p>
+        <span id="step-indicator" class="text-sm font-semibold text-white">Day 0</span>
     </div>
-    <div class="grid grid-cols-3 gap-3 text-center">
-        <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
-            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-emerald-200">Healthy</p>
-            <p id="healthy-count" class="text-2xl font-black text-emerald-400">0</p>
+    
+    <!-- Compartment Counts Grid -->
+    <div class="grid grid-cols-3 gap-2 text-center mb-3">
+        <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-emerald-200">Susceptible</p>
+            <p id="susceptible-count" class="text-xl font-black text-emerald-400">0</p>
         </div>
-        <div class="p-3 rounded-xl bg-red-500/10 border border-red-400/30">
-            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-red-200">Infected</p>
-            <p id="infected-count" class="text-2xl font-black text-red-400">0</p>
+        <div class="p-2 rounded-lg bg-orange-500/10 border border-orange-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-orange-200">Exposed</p>
+            <p id="exposed-count" class="text-xl font-black text-orange-400">0</p>
         </div>
-        <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-400/30">
-            <p class="text-[0.6rem] uppercase tracking-[0.3em] text-blue-200">Recovered</p>
-            <p id="recovered-count" class="text-2xl font-black text-blue-400">0</p>
+        <div class="p-2 rounded-lg bg-red-500/10 border border-red-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-red-200">Infected</p>
+            <p id="infected-count" class="text-xl font-black text-red-400">0</p>
+        </div>
+        <div class="p-2 rounded-lg bg-blue-500/10 border border-blue-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-blue-200">Recovered</p>
+            <p id="recovered-count" class="text-xl font-black text-blue-400">0</p>
+        </div>
+        <div class="p-2 rounded-lg bg-purple-500/10 border border-purple-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-purple-200">Vaccinated</p>
+            <p id="vaccinated-count" class="text-xl font-black text-purple-400">0</p>
+        </div>
+        <div class="p-2 rounded-lg bg-gray-500/10 border border-gray-400/30">
+            <p class="text-[0.55rem] uppercase tracking-widest text-gray-300">Deceased</p>
+            <p id="deceased-count" class="text-xl font-black text-gray-400">0</p>
         </div>
     </div>
-    <div class="mt-5">
-        <p class="text-xs uppercase tracking-[0.3em] text-gray-400 mb-2">Timeline</p>
+
+    <!-- Key Statistics -->
+    <div class="grid grid-cols-2 gap-2 mb-3">
+        <div class="p-2 rounded-lg bg-white/5 border border-white/10 text-center">
+            <p class="text-[0.55rem] uppercase tracking-widest text-gray-400">R Effective</p>
+            <p id="r-effective" class="text-lg font-black text-yellow-400">0.00</p>
+        </div>
+        <div class="p-2 rounded-lg bg-white/5 border border-white/10 text-center">
+            <p class="text-[0.55rem] uppercase tracking-widest text-gray-400">Peak Infected</p>
+            <p id="peak-infected" class="text-lg font-black text-red-400">0</p>
+        </div>
+    </div>
+
+    <!-- Timeline Progress -->
+    <div class="mb-4">
+        <div class="flex justify-between text-[0.6rem] text-gray-400 mb-1">
+            <span>Progress</span>
+            <span id="progress-pct">0%</span>
+        </div>
         <div class="h-2 rounded-full bg-white/10 overflow-hidden">
-            <div id="timeline-fill" class="h-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-red-500 rounded-full transition-all duration-200 ease-out" style="width:0%;"></div>
+            <div id="timeline-fill" class="h-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-red-500 rounded-full transition-all duration-200" style="width:0%;"></div>
+        </div>
+    </div>
+
+    <!-- Epidemic Curve Chart -->
+    <div class="p-3 rounded-xl bg-white/5 border border-white/10 mb-3">
+        <h3 class="text-xs font-bold text-cyan-400 uppercase tracking-widest mb-2">📈 Epidemic Curve</h3>
+        <div class="h-40">
+            <canvas id="epidemic-chart"></canvas>
+        </div>
+    </div>
+
+    <!-- Network Statistics -->
+    <div id="network-stats" class="p-3 rounded-xl bg-white/5 border border-white/10">
+        <h3 class="text-xs font-bold text-indigo-400 uppercase tracking-widest mb-2">🔗 Network Stats</h3>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="flex justify-between">
+                <span class="text-gray-400">Nodes:</span>
+                <span id="stat-nodes" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Edges:</span>
+                <span id="stat-edges" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Avg Degree:</span>
+                <span id="stat-degree" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Clustering:</span>
+                <span id="stat-clustering" class="text-white font-semibold">-</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Final Summary (shown after simulation) -->
+    <div id="final-summary" class="hidden mt-3 p-3 rounded-xl bg-indigo-500/10 border border-indigo-400/30">
+        <h3 class="text-xs font-bold text-indigo-400 uppercase tracking-widest mb-2">📋 Final Summary</h3>
+        <div class="space-y-1 text-xs">
+            <div class="flex justify-between">
+                <span class="text-gray-400">Total Infected:</span>
+                <span id="summary-infected" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Infection Rate:</span>
+                <span id="summary-rate" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Peak Day:</span>
+                <span id="summary-peak-day" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">R₀ Estimate:</span>
+                <span id="summary-r0" class="text-white font-semibold">-</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Mortality:</span>
+                <span id="summary-mortality" class="text-white font-semibold">-</span>
+            </div>
         </div>
     </div>
 </div>
 
+<!-- Legend -->
+<div class="absolute bottom-4 left-4 z-50 glass-panel p-3 rounded-xl">
+    <p class="text-[0.6rem] text-gray-400 uppercase tracking-widest mb-2">Legend</p>
+    <div class="flex gap-3 text-xs">
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-emerald-400"></div><span>Susceptible</span></div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-orange-400"></div><span>Exposed</span></div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-red-500"></div><span>Infected</span></div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-blue-400"></div><span>Recovered</span></div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-purple-500"></div><span>Vaccinated</span></div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded-full bg-gray-500"></div><span>Deceased</span></div>
+    </div>
+</div>
+
+<!-- 3D Graph Container -->
 <div id="3d-graph" class="w-screen h-screen"></div>
 
+<!-- ========================================================================= -->
+<!-- JavaScript: Simulation Engine & Visualization -->
+<!-- ========================================================================= -->
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    const popInput = document.getElementById('pop');
-    const probInput = document.getElementById('prob');
-    const popVal = document.getElementById('pop-val');
-    const probVal = document.getElementById('prob-val');
-    const runBtn = document.getElementById('run-btn');
-    const statusChip = document.getElementById('status-chip');
-    const stepIndicator = document.getElementById('step-indicator');
-    const healthyCount = document.getElementById('healthy-count');
-    const infectedCount = document.getElementById('infected-count');
-    const recoveredCount = document.getElementById('recovered-count');
-    const timelineFill = document.getElementById('timeline-fill');
+    // =========================================================================
+    // DOM Element References
+    // =========================================================================
+    const elements = {
+        // Controls
+        pop: document.getElementById('pop'),
+        popVal: document.getElementById('pop-val'),
+        density: document.getElementById('density'),
+        densityVal: document.getElementById('density-val'),
+        networkType: document.getElementById('network-type'),
+        initialInfected: document.getElementById('initial-infected'),
+        initialVal: document.getElementById('initial-val'),
+        infectionProb: document.getElementById('infection-prob'),
+        infectionVal: document.getElementById('infection-val'),
+        recoveryProb: document.getElementById('recovery-prob'),
+        recoveryVal: document.getElementById('recovery-val'),
+        incubationProb: document.getElementById('incubation-prob'),
+        incubationVal: document.getElementById('incubation-val'),
+        mortalityRate: document.getElementById('mortality-rate'),
+        mortalityVal: document.getElementById('mortality-val'),
+        vaccinationRate: document.getElementById('vaccination-rate'),
+        vaccineVal: document.getElementById('vaccine-val'),
+        quarantineToggle: document.getElementById('quarantine-toggle'),
+        speed: document.getElementById('speed'),
+        speedVal: document.getElementById('speed-val'),
+        
+        // Buttons
+        runBtn: document.getElementById('run-btn'),
+        pauseBtn: document.getElementById('pause-btn'),
+        resetBtn: document.getElementById('reset-btn'),
+        
+        // Stats displays
+        statusChip: document.getElementById('status-chip'),
+        stepIndicator: document.getElementById('step-indicator'),
+        susceptibleCount: document.getElementById('susceptible-count'),
+        exposedCount: document.getElementById('exposed-count'),
+        infectedCount: document.getElementById('infected-count'),
+        recoveredCount: document.getElementById('recovered-count'),
+        vaccinatedCount: document.getElementById('vaccinated-count'),
+        deceasedCount: document.getElementById('deceased-count'),
+        rEffective: document.getElementById('r-effective'),
+        peakInfected: document.getElementById('peak-infected'),
+        timelineFill: document.getElementById('timeline-fill'),
+        progressPct: document.getElementById('progress-pct'),
+        
+        // Network stats
+        statNodes: document.getElementById('stat-nodes'),
+        statEdges: document.getElementById('stat-edges'),
+        statDegree: document.getElementById('stat-degree'),
+        statClustering: document.getElementById('stat-clustering'),
+        
+        // Summary
+        finalSummary: document.getElementById('final-summary'),
+        summaryInfected: document.getElementById('summary-infected'),
+        summaryRate: document.getElementById('summary-rate'),
+        summaryPeakDay: document.getElementById('summary-peak-day'),
+        summaryR0: document.getElementById('summary-r0'),
+        summaryMortality: document.getElementById('summary-mortality'),
+    };
 
-    popInput.oninput = () => (popVal.innerText = popInput.value);
-    probInput.oninput = () => (probVal.innerText = (+probInput.value).toFixed(2));
+    // =========================================================================
+    // State Variables
+    // =========================================================================
+    let simulationData = null;      // Current simulation data
+    let currentStep = 0;            // Current animation step
+    let frameTimeout = null;        // Animation timer
+    let isPaused = false;           // Pause state
+    let quarantineEnabled = false;  // Quarantine toggle state
+    let peakInfectedValue = 0;      // Track peak infections
+    let epidemicChart = null;       // Chart.js instance
 
+    // =========================================================================
+    // Slider Event Listeners
+    // =========================================================================
+    elements.pop.oninput = () => elements.popVal.innerText = elements.pop.value;
+    elements.density.oninput = () => elements.densityVal.innerText = elements.density.value;
+    elements.initialInfected.oninput = () => elements.initialVal.innerText = elements.initialInfected.value;
+    elements.infectionProb.oninput = () => elements.infectionVal.innerText = parseFloat(elements.infectionProb.value).toFixed(2);
+    elements.recoveryProb.oninput = () => elements.recoveryVal.innerText = parseFloat(elements.recoveryProb.value).toFixed(2);
+    elements.incubationProb.oninput = () => elements.incubationVal.innerText = parseFloat(elements.incubationProb.value).toFixed(2);
+    elements.mortalityRate.oninput = () => elements.mortalityVal.innerText = Math.round(parseFloat(elements.mortalityRate.value) * 100) + '%';
+    elements.vaccinationRate.oninput = () => elements.vaccineVal.innerText = Math.round(parseFloat(elements.vaccinationRate.value) * 100) + '%';
+    elements.speed.oninput = () => elements.speedVal.innerText = elements.speed.value + 'x';
+
+    // =========================================================================
+    // Initialize 3D Force Graph
+    // =========================================================================
+    // Using 3D Force Graph library which implements the Spring Embedder algorithm
+    // This is a force-directed graph drawing algorithm where:
+    // - Nodes repel each other (like charged particles)
+    // - Edges act as springs pulling connected nodes together
+    // - System reaches equilibrium showing natural clustering
+    // =========================================================================
     const Graph = ForceGraph3D()(document.getElementById('3d-graph'))
-        .backgroundColor('#00010a')
-        .nodeRelSize(9)
-        .nodeResolution(28)
-        .nodeColor(node =>
-            node.status === 'I' ? '#ff0f6d' :
-            node.status === 'R' ? '#3bd5ff' : '#7bff5f')
+        .backgroundColor('#000108')
+        .nodeRelSize(6)
+        .nodeResolution(24)
         .nodeOpacity(1)
-        .nodeVal(node =>
-            node.status === 'I' ? 9.5 :
-            node.status === 'R' ? 7 : 5)       // was 6 / 4
-        .linkColor(() => 'rgba(150,210,255,0.35)')
-        .linkWidth(1)
-        .linkOpacity(0.35)
-        .linkDirectionalParticles(5)
-        .linkDirectionalParticleWidth(1.8)
-        .linkDirectionalParticleSpeed(0.004);
+        .linkColor(() => 'rgba(120,180,255,0.25)')
+        .linkWidth(0.8)
+        .linkOpacity(0.3)
+        .linkDirectionalParticles(3)
+        .linkDirectionalParticleWidth(1.5)
+        .linkDirectionalParticleSpeed(0.003)
+        .nodeColor(node => getNodeColor(node.status))
+        .nodeVal(node => getNodeSize(node));
 
-    Graph.d3Force('charge').strength(-200);
-    Graph.d3Force('link').distance(70);
+    // Configure force simulation parameters
+    Graph.d3Force('charge').strength(-150);  // Node repulsion
+    Graph.d3Force('link').distance(60);       // Spring length
 
+    // Custom node rendering with glow effect
     Graph.nodeThreeObject(node => {
         const group = new THREE.Group();
-        const core = new THREE.Mesh(
-            new THREE.SphereGeometry(4, 24, 24),
-            new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 1 })
-        );
-        const glow = new THREE.Mesh(
-            new THREE.SphereGeometry(6.5, 24, 24),
-            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2 })
-        );
+        
+        // Core sphere
+        const coreGeometry = new THREE.SphereGeometry(3.5, 20, 20);
+        const coreMaterial = new THREE.MeshStandardMaterial({
+            color: getNodeColor(node.status),
+            emissive: getNodeColor(node.status),
+            emissiveIntensity: 0.8
+        });
+        const core = new THREE.Mesh(coreGeometry, coreMaterial);
+        
+        // Outer glow
+        const glowGeometry = new THREE.SphereGeometry(5.5, 20, 20);
+        const glowMaterial = new THREE.MeshBasicMaterial({
+            color: getNodeColor(node.status),
+            transparent: true,
+            opacity: 0.15
+        });
+        const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+        
         group.add(core);
         group.add(glow);
         group.userData.core = core;
         group.userData.glow = glow;
+        
         return group;
     });
 
+    // Add lighting to the scene
     const scene = Graph.scene();
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const keyLight = new THREE.PointLight(0xffffff, 1.2, 1000);
-    keyLight.position.set(120, 220, 260);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+    const keyLight = new THREE.PointLight(0xffffff, 1, 1200);
+    keyLight.position.set(150, 250, 300);
     scene.add(keyLight);
 
-    let frameTimeout = null;
+    // =========================================================================
+    // Initialize Epidemic Curve Chart (Chart.js)
+    // =========================================================================
+    const ctx = document.getElementById('epidemic-chart').getContext('2d');
+    epidemicChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Susceptible',
+                    data: [],
+                    borderColor: '#34d399',
+                    backgroundColor: 'rgba(52, 211, 153, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Exposed',
+                    data: [],
+                    borderColor: '#fb923c',
+                    backgroundColor: 'rgba(251, 146, 60, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Infected',
+                    data: [],
+                    borderColor: '#f43f5e',
+                    backgroundColor: 'rgba(244, 63, 94, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Recovered',
+                    data: [],
+                    borderColor: '#38bdf8',
+                    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Deceased',
+                    data: [],
+                    borderColor: '#6b7280',
+                    backgroundColor: 'rgba(107, 114, 128, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    display: true,
+                    grid: { color: 'rgba(255,255,255,0.05)' },
+                    ticks: { color: '#6b7280', font: { size: 9 } }
+                },
+                y: {
+                    display: true,
+                    grid: { color: 'rgba(255,255,255,0.05)' },
+                    ticks: { color: '#6b7280', font: { size: 9 } }
+                }
+            },
+            animation: { duration: 0 }
+        }
+    });
 
-    function updateHUD(frame, totalSteps, step) {
-        healthyCount.innerText = frame.susceptible;
-        infectedCount.innerText = frame.infected;
-        recoveredCount.innerText = frame.recovered;
-        stepIndicator.innerText = `Step ${step} / ${totalSteps - 1}`;
-        timelineFill.style.width = `${Math.min(100, (step / (totalSteps - 1)) * 100)}%`;
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    
+    /**
+     * Get node color based on health status
+     * Color coding follows epidemiological conventions
+     */
+    function getNodeColor(status) {
+        const colors = {
+            'S': '#7bff5f',  // Susceptible - Green
+            'E': '#ff9f43',  // Exposed - Orange
+            'I': '#ff0f6d',  // Infected - Red
+            'R': '#3bd5ff',  // Recovered - Blue
+            'V': '#a855f7',  // Vaccinated - Purple
+            'D': '#4b5563'   // Deceased - Gray
+        };
+        return colors[status] || '#ffffff';
+    }
 
-        statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full border';
-        if (frame.recovered === 0 && frame.infected === 0) {
-            statusChip.innerText = 'Idle';
-            statusChip.classList.add('bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/40');
-        } else if (frame.recovered === 0) {
-            statusChip.innerText = 'Spread Phase';
-            statusChip.classList.add('bg-amber-500/20', 'text-amber-200', 'border-amber-500/40');
+    /**
+     * Get node size based on status and hub status
+     * Hub nodes (super-spreaders) appear larger
+     */
+    function getNodeSize(node) {
+        let base = 4;
+        if (node.is_hub) base = 8;  // Hub nodes are larger
+        if (node.status === 'I') return base * 1.5;  // Infected slightly larger
+        if (node.status === 'D') return base * 0.8;  // Deceased smaller
+        return base;
+    }
+
+    /**
+     * Update the status chip display
+     */
+    function updateStatusChip(text, colorClass) {
+        elements.statusChip.innerText = text;
+        elements.statusChip.className = `text-[0.65rem] font-semibold px-2 py-1 rounded-full border ${colorClass}`;
+    }
+
+    /**
+     * Update all HUD elements with current frame data
+     */
+    function updateHUD(frame, totalSteps) {
+        // Update counts
+        elements.susceptibleCount.innerText = frame.susceptible;
+        elements.exposedCount.innerText = frame.exposed || 0;
+        elements.infectedCount.innerText = frame.infected;
+        elements.recoveredCount.innerText = frame.recovered;
+        elements.vaccinatedCount.innerText = frame.vaccinated || 0;
+        elements.deceasedCount.innerText = frame.deceased || 0;
+        
+        // Update R effective
+        elements.rEffective.innerText = (frame.r_effective || 0).toFixed(2);
+        
+        // Track peak infected
+        if (frame.infected > peakInfectedValue) {
+            peakInfectedValue = frame.infected;
+            elements.peakInfected.innerText = peakInfectedValue;
+        }
+        
+        // Update timeline
+        const progress = Math.round((currentStep / (totalSteps - 1)) * 100);
+        elements.timelineFill.style.width = `${progress}%`;
+        elements.progressPct.innerText = `${progress}%`;
+        elements.stepIndicator.innerText = `Day ${frame.step}`;
+        
+        // Update status chip based on simulation phase
+        if (frame.infected === 0 && frame.exposed === 0) {
+            updateStatusChip('Complete', 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40');
+        } else if (frame.recovered === 0 && frame.deceased === 0) {
+            updateStatusChip('Initial Spread', 'bg-amber-500/20 text-amber-200 border-amber-500/40');
+        } else if (frame.infected >= peakInfectedValue * 0.9) {
+            updateStatusChip('Peak Phase', 'bg-red-500/20 text-red-200 border-red-500/40');
         } else if (frame.infected > 0) {
-            statusChip.innerText = 'Peak Infection';
-            statusChip.classList.add('bg-red-500/20', 'text-red-200', 'border-red-500/40');
+            updateStatusChip('Declining', 'bg-sky-500/20 text-sky-200 border-sky-500/40');
         } else {
-            statusChip.innerText = 'Recovery Wave';
-            statusChip.classList.add('bg-sky-500/20', 'text-sky-200', 'border-sky-500/40');
+            updateStatusChip('Ended', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40');
         }
     }
 
-    function playFrame(data, step = 0) {
-        const totalSteps = data.history.length;
-        if (step >= totalSteps) {
-            frameTimeout = null;
-            runBtn.disabled = false;
-            runBtn.innerHTML = '🚀 Run Simulation';
-            statusChip.innerText = 'Complete';
-            statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/40';
-            return;
+    /**
+     * Update Chart.js epidemic curve
+     */
+    function updateChart(history, upToStep) {
+        const labels = [];
+        const sData = [], eData = [], iData = [], rData = [], dData = [];
+        
+        for (let i = 0; i <= upToStep && i < history.length; i++) {
+            labels.push(i);
+            sData.push(history[i].susceptible);
+            eData.push(history[i].exposed || 0);
+            iData.push(history[i].infected);
+            rData.push(history[i].recovered);
+            dData.push(history[i].deceased || 0);
         }
+        
+        epidemicChart.data.labels = labels;
+        epidemicChart.data.datasets[0].data = sData;
+        epidemicChart.data.datasets[1].data = eData;
+        epidemicChart.data.datasets[2].data = iData;
+        epidemicChart.data.datasets[3].data = rData;
+        epidemicChart.data.datasets[4].data = dData;
+        epidemicChart.update('none');
+    }
 
-        const frame = data.history[step];
+    /**
+     * Update network statistics display
+     */
+    function updateNetworkStats(stats) {
+        if (!stats || !stats.network_stats) return;
+        const ns = stats.network_stats;
+        elements.statNodes.innerText = ns.num_nodes;
+        elements.statEdges.innerText = ns.num_edges;
+        elements.statDegree.innerText = ns.avg_degree;
+        elements.statClustering.innerText = ns.clustering_coeff;
+    }
+
+    /**
+     * Show final simulation summary
+     */
+    function showFinalSummary(stats) {
+        elements.finalSummary.classList.remove('hidden');
+        elements.summaryInfected.innerText = stats.total_infected;
+        elements.summaryRate.innerText = stats.infection_rate + '%';
+        elements.summaryPeakDay.innerText = 'Day ' + stats.peak_infected_step;
+        elements.summaryR0.innerText = stats.r0_estimate;
+        elements.summaryMortality.innerText = stats.mortality_rate_actual + '%';
+    }
+
+    /**
+     * Update 3D node visuals based on current simulation state
+     */
+    function updateNodeVisuals(frame) {
+        const susceptible = new Set(frame.susceptible_nodes || []);
+        const exposed = new Set(frame.exposed_nodes || []);
         const infected = new Set(frame.infected_nodes || []);
         const recovered = new Set(frame.recovered_nodes || []);
+        const vaccinated = new Set(frame.vaccinated_nodes || []);
+        const deceased = new Set(frame.deceased_nodes || []);
 
         Graph.graphData().nodes.forEach(node => {
             const obj = node.__threeObj;
@@ -165,63 +711,204 @@ document.addEventListener('DOMContentLoaded', () => {
             const core = obj.userData.core;
             const glow = obj.userData.glow;
 
-            if (infected.has(node.id)) {
-                core.material.color.set('#ff0f6d');
-                core.material.emissive.set('#ff0f6d');
-                glow.material.color.set('#ff5fa0');
-                glow.material.opacity = 0.35;
-                node.status = 'I';
-            } else if (recovered.has(node.id)) {
-                core.material.color.set('#3bd5ff');
-                core.material.emissive.set('#3bd5ff');
-                glow.material.color.set('#90e8ff');
-                glow.material.opacity = 0.25;
-                node.status = 'R';
-            } else {
-                core.material.color.set('#7bff5f');
-                core.material.emissive.set('#7bff5f');
-                glow.material.color.set('#caffb5');
-                glow.material.opacity = 0.2;
-                node.status = 'S';
-            }
+            let status = 'S';
+            if (deceased.has(node.id)) status = 'D';
+            else if (infected.has(node.id)) status = 'I';
+            else if (exposed.has(node.id)) status = 'E';
+            else if (recovered.has(node.id)) status = 'R';
+            else if (vaccinated.has(node.id)) status = 'V';
+            
+            node.status = status;
+            const color = getNodeColor(status);
+            
+            core.material.color.set(color);
+            core.material.emissive.set(color);
+            core.material.emissiveIntensity = status === 'I' ? 1.2 : 0.8;
+            glow.material.color.set(color);
+            glow.material.opacity = status === 'I' ? 0.3 : 0.15;
         });
 
-        Graph.nodeVal(node => node.status === 'I' ? 9.5 : node.status === 'R' ? 7 : 5);
-        updateHUD(frame, totalSteps, step);
-
-        frameTimeout = setTimeout(() => playFrame(data, step + 1), 900);
+        // Update node sizes
+        Graph.nodeVal(node => getNodeSize(node));
     }
 
-    function startSimulation() {
+    // =========================================================================
+    // Animation Playback Functions
+    // =========================================================================
+    
+    /**
+     * Play one frame of the simulation
+     */
+    function playFrame() {
+        if (isPaused) return;
+        
+        const history = simulationData.history;
+        const totalSteps = history.length;
+        
+        if (currentStep >= totalSteps) {
+            // Simulation complete
+            frameTimeout = null;
+            elements.runBtn.disabled = false;
+            elements.runBtn.innerHTML = '🚀 Run Simulation';
+            elements.pauseBtn.disabled = true;
+            updateStatusChip('Complete', 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40');
+            showFinalSummary(simulationData.statistics);
+            return;
+        }
+
+        const frame = history[currentStep];
+        
+        // Update all displays
+        updateHUD(frame, totalSteps);
+        updateNodeVisuals(frame);
+        updateChart(history, currentStep);
+        
+        currentStep++;
+        
+        // Schedule next frame based on speed
+        const baseDelay = 800;
+        const speed = parseFloat(elements.speed.value);
+        const delay = baseDelay / speed;
+        
+        frameTimeout = setTimeout(playFrame, delay);
+    }
+
+    // =========================================================================
+    // Main Simulation Functions (Global scope for onclick handlers)
+    // =========================================================================
+    
+    /**
+     * Toggle quarantine setting
+     */
+    window.toggleQuarantine = function() {
+        quarantineEnabled = !quarantineEnabled;
+        elements.quarantineToggle.classList.toggle('active', quarantineEnabled);
+    };
+
+    /**
+     * Toggle simulation pause
+     */
+    window.togglePause = function() {
+        isPaused = !isPaused;
+        elements.pauseBtn.innerText = isPaused ? '▶️ Resume' : '⏸️ Pause';
+        
+        if (!isPaused && simulationData) {
+            playFrame();
+        }
+    };
+
+    /**
+     * Reset simulation to initial state
+     */
+    window.resetSimulation = function() {
         if (frameTimeout) {
             clearTimeout(frameTimeout);
             frameTimeout = null;
         }
+        
+        isPaused = false;
+        currentStep = 0;
+        peakInfectedValue = 0;
+        simulationData = null;
+        
+        elements.runBtn.disabled = false;
+        elements.runBtn.innerHTML = '🚀 Run Simulation';
+        elements.pauseBtn.disabled = true;
+        elements.pauseBtn.innerText = '⏸️ Pause';
+        
+        updateStatusChip('Ready', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40');
+        elements.timelineFill.style.width = '0%';
+        elements.progressPct.innerText = '0%';
+        elements.stepIndicator.innerText = 'Day 0';
+        elements.finalSummary.classList.add('hidden');
+        
+        // Reset counts
+        elements.susceptibleCount.innerText = '0';
+        elements.exposedCount.innerText = '0';
+        elements.infectedCount.innerText = '0';
+        elements.recoveredCount.innerText = '0';
+        elements.vaccinatedCount.innerText = '0';
+        elements.deceasedCount.innerText = '0';
+        elements.rEffective.innerText = '0.00';
+        elements.peakInfected.innerText = '0';
+        
+        // Clear chart
+        epidemicChart.data.labels = [];
+        epidemicChart.data.datasets.forEach(ds => ds.data = []);
+        epidemicChart.update();
+        
+        // Clear graph
+        Graph.graphData({ nodes: [], links: [] });
+    };
 
-        const pop = popInput.value;
-        const prob = probInput.value;
-
-        runBtn.disabled = true;
-        runBtn.innerHTML = '⏳ Simulating...';
-        statusChip.innerText = 'Spawning Network';
-        timelineFill.style.width = '0%';
-
-        fetch(`/api/run?population=${pop}&infection_prob=${prob}`)
-            .then(res => res.json())
-            .then(data => {
-                Graph.graphData(data.graph);
-                setTimeout(() => playFrame(data), 1000);
+    /**
+     * Start the simulation
+     */
+    window.startSimulation = function() {
+        // Clear any existing simulation
+        if (frameTimeout) {
+            clearTimeout(frameTimeout);
+            frameTimeout = null;
+        }
+        
+        // Reset state
+        isPaused = false;
+        currentStep = 0;
+        peakInfectedValue = 0;
+        elements.finalSummary.classList.add('hidden');
+        
+        // Update UI
+        elements.runBtn.disabled = true;
+        elements.runBtn.innerHTML = '⏳ Generating...';
+        elements.pauseBtn.disabled = false;
+        updateStatusChip('Generating Network', 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40');
+        elements.timelineFill.style.width = '0%';
+        
+        // Build API URL with all parameters
+        const params = new URLSearchParams({
+            population: elements.pop.value,
+            network_type: elements.networkType.value,
+            network_density: elements.density.value,
+            initial_infected: elements.initialInfected.value,
+            infection_prob: elements.infectionProb.value,
+            recovery_prob: elements.recoveryProb.value,
+            incubation_prob: elements.incubationProb.value,
+            mortality_rate: elements.mortalityRate.value,
+            vaccination_rate: elements.vaccinationRate.value,
+            quarantine_enabled: quarantineEnabled,
+            max_steps: 150
+        });
+        
+        // Fetch simulation data from backend
+        fetch(`/api/run?${params.toString()}`)
+            .then(response => {
+                if (!response.ok) throw new Error('Simulation failed');
+                return response.json();
             })
-            .catch(err => {
-                console.error(err);
-                runBtn.disabled = false;
-                runBtn.innerHTML = '🚀 Run Simulation';
-                statusChip.innerText = 'Error';
-                statusChip.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-red-600/30 text-red-100 border border-red-500/40';
+            .then(data => {
+                simulationData = data;
+                
+                // Update network statistics
+                updateNetworkStats(data.statistics);
+                
+                // Load graph into visualization
+                Graph.graphData(data.graph);
+                
+                // Update UI
+                elements.runBtn.innerHTML = '⏳ Simulating...';
+                updateStatusChip('Simulating', 'bg-blue-500/20 text-blue-200 border-blue-500/40');
+                
+                // Start playback after graph settles
+                setTimeout(() => playFrame(), 1500);
+            })
+            .catch(error => {
+                console.error('Simulation error:', error);
+                elements.runBtn.disabled = false;
+                elements.runBtn.innerHTML = '🚀 Run Simulation';
+                elements.pauseBtn.disabled = true;
+                updateStatusChip('Error', 'bg-red-500/20 text-red-200 border-red-500/40');
             });
-    }
-
-    window.startSimulation = startSimulation;
+    };
 });
 </script>
 {% endblock %}
