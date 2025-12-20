@@ -1,0 +1,99 @@
+# ============================================================================
+# SEIR Epidemic Simulation - Python Dependencies
+# ============================================================================
+#
+# This file lists all Python packages required to run the SEIR disease spread
+# simulation web application.
+#
+# Installation: pip install -r requirements.txt
+#
+# ============================================================================
+
+# Web Framework
+# Django is a high-level Python web framework that encourages rapid development
+# and clean, pragmatic design. Used for server, routing, and API endpoints.
+Django==6.0
+
+# Network Analysis & Graph Generation
+# NetworkX is a Python package for creating, manipulating, and studying complex networks
+# Used for generating Barabási-Albert, Erdős-Rényi, and Watts-Strogatz networks
+# Also provides network analysis functions (clustering, centrality, etc.)
+networkx==3.6
+
+# Database
+# SQLite3 support (included with Django)
+# Additional database packages if needed:
+# psycopg2-binary==2.9.9  # For PostgreSQL
+# mysqlclient==2.2.0      # For MySQL
+
+# Development Server
+# The above packages provide everything needed for the Django development server
+# For production, use: gunicorn, uWSGI, or similar WSGI servers
+
+# ============================================================================
+# Frontend Dependencies (Non-Python, included via CDN in HTML)
+# ============================================================================
+#
+# These are JavaScript libraries loaded from CDN in base.html:
+# - Three.js v0.160.0 (3D rendering engine)
+# - 3D Force Graph v1.73.0 (Force-directed graph visualization)
+# - Chart.js v4.4.1 (Real-time chart rendering)
+# - Tailwind CSS v3 (Utility-first CSS framework)
+#
+# No pip installation needed for frontend dependencies
+
+# ============================================================================
+# Optional Dependencies for Enhanced Features
+# ============================================================================
+#
+# Uncomment below if you want additional features:
+
+# For async support (if upgrading to Channels for WebSocket support):
+# channels==4.0.0
+# daphne==4.0.0
+
+# For API documentation:
+# djangorestframework==3.14.0
+# drf-spectacular==0.27.0
+
+# For database migrations:
+# sqlparse==0.5.0  # Already installed as Django dependency
+
+# For advanced analytics:
+# pandas==2.1.0
+# numpy==1.24.0
+# scipy==1.11.0
+
+# For testing:
+# pytest==7.4.0
+# pytest-django==4.7.0
+
+# For linting and code quality:
+# black==23.11.0
+# flake8==6.1.0
+# pylint==3.0.2
+
+# ============================================================================
+# Installation Instructions
+# ============================================================================
+#
+# 1. Create virtual environment:
+#    python -m venv venv
+#
+# 2. Activate virtual environment:
+#    Windows: venv\Scripts\activate
+#    Linux/Mac: source venv/bin/activate
+#
+# 3. Install dependencies:
+#    pip install -r requirements.txt
+#
+# 4. Run migrations (if needed):
+#    python manage.py migrate
+#
+# 5. Start development server:
+#    python manage.py runserver
+#
+# 6. Access the application:
+#    http://127.0.0.1:8000/
+#
+# ============================================================================
