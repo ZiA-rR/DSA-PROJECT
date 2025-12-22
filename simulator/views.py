@@ -18,7 +18,7 @@ API Endpoints:
 from django.shortcuts import render
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
-from .simulation import SEIRSimulation
+from .simulation import SEIRSimulation, generate_preview_network
 
 
 def index(request):
@@ -36,6 +36,71 @@ def index(request):
         HttpResponse: Rendered index.html template
     """
     return render(request, "simulator/index.html")
+
+
+@require_http_methods(["GET"])
+def preview_network(request):
+    """
+    Generate a network preview without running the full simulation.
+    
+    This lightweight endpoint returns just the network structure for
+    real-time visualization updates when users adjust parameters.
+    
+    PARAMETERS:
+    - population (int): Total population size. Default: 500
+    - network_type (str): Network model type. Default: "barabasi_albert"
+    - network_density (float): Controls edge density. Default: 2
+    - rewire_prob (float): Rewiring probability for Watts-Strogatz. Default: 0.1
+    
+    Returns:
+        JsonResponse: {
+            "graph": {nodes, links},
+            "statistics": {...network stats...}
+        }
+    """
+    try:
+        # Parse parameters
+        population = int(request.GET.get("population", 500))
+        network_type = request.GET.get("network_type", "barabasi_albert")
+        network_density = float(request.GET.get("network_density", 2))
+        
+        # Network-specific parameters
+        # IMPORTANT: Normalize density so all networks produce comparable avg_degree
+        # Target: avg_degree ≈ 2 * network_density for fair comparison
+        network_kwargs = {}
+        if network_type == "barabasi_albert":
+            # BA: avg_degree ≈ 2*m, so m = density gives avg_degree ≈ 2*density
+            network_kwargs["m"] = int(network_density)
+        elif network_type == "erdos_renyi":
+            # ER: avg_degree ≈ (n-1)*p, so p = 2*density/(n-1) gives avg_degree ≈ 2*density
+            # This ensures ER has comparable connectivity to BA and WS
+            target_avg_degree = network_density * 2
+            network_kwargs["p"] = min(1.0, target_avg_degree / (population - 1))
+        elif network_type == "watts_strogatz":
+            # WS: avg_degree = k exactly, so k = 2*density gives avg_degree = 2*density
+            network_kwargs["k"] = int(network_density * 2)
+            network_kwargs["rewire_prob"] = float(request.GET.get("rewire_prob", 0.1))
+        
+    except (ValueError, TypeError) as e:
+        return JsonResponse({"error": f"Invalid parameters: {str(e)}"}, status=400)
+    
+    # Validate
+    if population < 10:
+        return JsonResponse({"error": "Population must be at least 10"}, status=400)
+    
+    # Limit population for preview to keep it responsive
+    population = min(population, 2000)
+    
+    try:
+        result = generate_preview_network(
+            n=population,
+            network_type=network_type,
+            **network_kwargs
+        )
+        return JsonResponse(result)
+        
+    except Exception as e:
+        return JsonResponse({"error": f"Preview error: {str(e)}"}, status=500)
 
 
 @require_http_methods(["GET"])
@@ -90,12 +155,19 @@ def run_simulation(request):
         network_density = float(request.GET.get("network_density", 2))
         
         # Network-specific parameters
+        # IMPORTANT: Normalize density so all networks produce comparable avg_degree
+        # Target: avg_degree ≈ 2 * network_density for fair comparison
         network_kwargs = {}
         if network_type == "barabasi_albert":
+            # BA: avg_degree ≈ 2*m, so m = density gives avg_degree ≈ 2*density
             network_kwargs["m"] = int(network_density)
         elif network_type == "erdos_renyi":
-            network_kwargs["p"] = min(1.0, network_density / 100)  # Convert to probability
+            # ER: avg_degree ≈ (n-1)*p, so p = 2*density/(n-1) gives avg_degree ≈ 2*density
+            # This ensures ER has comparable connectivity to BA and WS
+            target_avg_degree = network_density * 2
+            network_kwargs["p"] = min(1.0, target_avg_degree / (population - 1))
         elif network_type == "watts_strogatz":
+            # WS: avg_degree = k exactly, so k = 2*density gives avg_degree = 2*density
             network_kwargs["k"] = int(network_density * 2)
             network_kwargs["rewire_prob"] = float(request.GET.get("rewire_prob", 0.1))
         

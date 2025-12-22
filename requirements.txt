@@ -12,13 +12,13 @@
 # Web Framework
 # Django is a high-level Python web framework that encourages rapid development
 # and clean, pragmatic design. Used for server, routing, and API endpoints.
-Django==6.0
+Django==5.2.9
 
 # Network Analysis & Graph Generation
 # NetworkX is a Python package for creating, manipulating, and studying complex networks
 # Used for generating Barabási-Albert, Erdős-Rényi, and Watts-Strogatz networks
 # Also provides network analysis functions (clustering, centrality, etc.)
-networkx==3.6
+networkx==3.4.2
 
 # Database
 # SQLite3 support (included with Django)

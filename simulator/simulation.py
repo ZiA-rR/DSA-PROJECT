@@ -197,18 +197,35 @@ def calculate_network_stats(G):
             - max_degree: Most connected person
             - clustering_coeff: How clustered the network is
             - hub_nodes: Top 5 most connected nodes (super-spreaders)
+            - degree_variance: Variance in node degrees (key network differentiator)
+            - hub_count: Number of hub nodes (nodes with degree > 2x average)
     """
     degrees = dict(G.degree())
     sorted_nodes = sorted(degrees.items(), key=lambda x: x[1], reverse=True)
     
+    # Calculate degree statistics
+    degree_values = list(degrees.values())
+    avg_degree = sum(degree_values) / len(degree_values) if degree_values else 0
+    
+    # Calculate variance: measures how spread out degree distribution is
+    # High variance = hub-dominated network (Barabási-Albert)
+    # Low variance = uniform network (Erdős-Rényi, Watts-Strogatz)
+    variance = sum((d - avg_degree) ** 2 for d in degree_values) / len(degree_values) if degree_values else 0
+    
+    # Count hubs: nodes with degree > 2x average
+    hub_threshold = avg_degree * 2
+    hub_count = sum(1 for d in degree_values if d > hub_threshold)
+    
     return {
         "num_nodes": G.number_of_nodes(),
         "num_edges": G.number_of_edges(),
-        "avg_degree": round(sum(degrees.values()) / len(degrees), 2) if degrees else 0,
-        "max_degree": max(degrees.values()) if degrees else 0,
+        "avg_degree": round(avg_degree, 2),
+        "max_degree": max(degree_values) if degree_values else 0,
         "clustering_coeff": round(nx.average_clustering(G), 4),
         "hub_nodes": [node for node, deg in sorted_nodes[:5]],  # Top 5 hubs
-        "degree_distribution": dict(sorted(degrees.items(), key=lambda x: x[1], reverse=True)[:10])
+        "degree_distribution": dict(sorted(degrees.items(), key=lambda x: x[1], reverse=True)[:10]),
+        "degree_variance": round(variance, 2),
+        "hub_count": hub_count,
     }
 
 
@@ -231,6 +248,52 @@ def identify_super_spreaders(G, top_n=10):
     centrality = nx.degree_centrality(G)
     sorted_nodes = sorted(centrality.items(), key=lambda x: x[1], reverse=True)
     return [node for node, _ in sorted_nodes[:top_n]]
+
+
+def generate_preview_network(n, network_type="barabasi_albert", **kwargs):
+    """
+    Generate a network preview without running the full SEIR simulation.
+    
+    This is a lightweight function for real-time preview updates when
+    the user adjusts population size or network type parameters.
+    
+    Parameters:
+        n (int): Population size (number of nodes)
+        network_type (str): Type of network model
+        **kwargs: Network-specific parameters (m, p, k, rewire_prob)
+        
+    Returns:
+        dict: {
+            "graph": {"nodes": [...], "links": [...]},
+            "statistics": {...network stats...}
+        }
+    """
+    # Generate the network
+    G = generate_network(n, network_type, **kwargs)
+    
+    # Calculate network statistics
+    stats = calculate_network_stats(G)
+    super_spreaders = identify_super_spreaders(G)
+    
+    # Build node list - all nodes start as Susceptible (S) for preview
+    nodes = [{
+        "id": node,
+        "status": "S",  # All susceptible for preview
+        "degree": G.degree(node),
+        "is_hub": node in super_spreaders
+    } for node in G.nodes()]
+    
+    # Build edge list
+    links = [{"source": u, "target": v} for u, v in G.edges()]
+    
+    return {
+        "graph": {"nodes": nodes, "links": links},
+        "statistics": {
+            "network_stats": stats,
+            "super_spreader_nodes": super_spreaders,
+            "network_type": network_type
+        }
+    }
 
 
 # =============================================================================
@@ -645,6 +708,35 @@ class SEIRSimulation:
         # Calculate final statistics
         avg_r0 = sum(secondary_infections) / len(secondary_infections) if secondary_infections else 0
         
+        # =====================================================================
+        # Calculate Hub Infection Impact
+        # =====================================================================
+        # This measures how much hubs contributed to disease spread
+        # Higher values indicate hub-dominated spread (characteristic of scale-free networks)
+        
+        # Get all nodes that were ever infected (from history)
+        ever_infected = set()
+        for frame in history:
+            ever_infected.update(frame.get('infected_nodes', []))
+            ever_infected.update(frame.get('exposed_nodes', []))
+            ever_infected.update(frame.get('recovered_nodes', []))
+            ever_infected.update(frame.get('deceased_nodes', []))
+        
+        # Calculate hub vs non-hub infection rates
+        hub_set = set(self.super_spreaders)
+        hubs_infected = len(ever_infected & hub_set)
+        non_hubs_infected = len(ever_infected - hub_set)
+        
+        total_hubs = len(hub_set)
+        total_non_hubs = total_nodes - total_hubs
+        
+        hub_infection_rate = (hubs_infected / total_hubs * 100) if total_hubs > 0 else 0
+        non_hub_infection_rate = (non_hubs_infected / total_non_hubs * 100) if total_non_hubs > 0 else 0
+        
+        # Hub amplification: how much more likely hubs are to get infected
+        # Values > 1 mean hubs spread disease faster than regular nodes
+        hub_amplification = (hub_infection_rate / non_hub_infection_rate) if non_hub_infection_rate > 0 else 0
+        
         statistics = {
             "total_population": total_nodes,
             "total_infected": total_ever_infected,
@@ -659,6 +751,10 @@ class SEIRSimulation:
             "network_type": self.network_type,
             "network_stats": self.network_stats,
             "super_spreader_nodes": self.super_spreaders,
+            # Hub infection impact metrics
+            "hub_infection_rate": round(hub_infection_rate, 1),
+            "non_hub_infection_rate": round(non_hub_infection_rate, 1),
+            "hub_amplification": round(hub_amplification, 2),
         }
         
         return {"nodes": nodes, "links": links}, history, statistics
